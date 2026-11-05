@@ -7,6 +7,10 @@
   `df` has `numeric` ids with different numbers of digits. This used to fail with
   "Some neurons are not recorded in data.frame". Rows without an id are ignored.
 * Use `id2char()` from nat.utils rather than a private copy.
+* `read.neuron()` and `write.neuron()` support the legacy neuroglancer
+  precomputed mesh format (`format='ngmesh'`), including reading directly from
+  a URL. Fragments usually lack an extension, so specify the format explicitly.
+* `getformatreader()` gains a `format` argument.
 
 # nat 1.12.0
 
