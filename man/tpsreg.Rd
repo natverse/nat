@@ -5,7 +5,7 @@
 \alias{xformpoints.tpsreg}
 \title{Thin plate spline registrations via xform and friends}
 \usage{
-tpsreg(sample, reference, lambda = 1e-08, ...)
+tpsreg(sample, reference, lambda = 1e-08, precompute = FALSE, ...)
 
 \method{xformpoints}{tpsreg}(reg, points, swap = NULL, threads = 0, ...)
 }
@@ -15,6 +15,10 @@ reference (desired target after transformation) spaces. See details.}
 
 \item{lambda}{Regularisation parameter passed to
 \code{Morpho::\link[Morpho]{computeTransform}} (default \code{1e-8}).}
+
+\item{precompute}{Whether to solve the thin plate spline in both directions
+now and store the solutions in the returned object (default \code{FALSE}).
+See details.}
 
 \item{...}{additional arguments passed to \code{\link{xformpoints.tpsreg}}}
 
@@ -54,6 +58,12 @@ Note that we use the \bold{nat} convention for naming the
   \code{\link{nlapply}} — the resulting coefficients are cached for the
   session, keyed by the contents of the landmarks plus \code{lambda}, so
   the solve cost is paid only once per direction.
+
+  Use \code{precompute=TRUE} for a registration that will be saved to disk,
+  e.g. to bundle with a package. The stored solutions are then used directly
+  so there is no solve in new sessions. If you want to change the landmarks or
+  \code{lambda}, make a new registration with \code{tpsreg} rather than
+  modifying an existing one, since the stored solutions would not be updated.
 }
 \examples{
 \dontrun{

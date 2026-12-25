@@ -382,6 +382,9 @@ mirror.neuronlist<-function(x, subset=NULL, OmitFailures=NA, ...){
 #'   reference (desired target after transformation) spaces. See details.
 #' @param lambda Regularisation parameter passed to
 #'   \code{Morpho::\link[Morpho]{computeTransform}} (default \code{1e-8}).
+#' @param precompute Whether to solve the thin plate spline in both directions
+#'   now and store the solutions in the returned object (default \code{FALSE}).
+#'   See details.
 #' @param ... additional arguments passed to \code{\link{xformpoints.tpsreg}}
 #' @details  Note that we use the \bold{nat} convention for naming the
 #'   sample/reference space arguments but these actually clash with the
@@ -400,6 +403,12 @@ mirror.neuronlist<-function(x, subset=NULL, OmitFailures=NA, ...){
 #'   \code{\link{nlapply}} — the resulting coefficients are cached for the
 #'   session, keyed by the contents of the landmarks plus \code{lambda}, so
 #'   the solve cost is paid only once per direction.
+#'
+#'   Use \code{precompute=TRUE} for a registration that will be saved to disk,
+#'   e.g. to bundle with a package. The stored solutions are then used directly
+#'   so there is no solve in new sessions. If you want to change the landmarks or
+#'   \code{lambda}, make a new registration with \code{tpsreg} rather than
+#'   modifying an existing one, since the stored solutions would not be updated.
 #' @export
 #' @seealso \code{\link[nat]{reglist}}, \code{\link[nat]{read.landmarks}}
 #' @examples
@@ -438,14 +447,37 @@ mirror.neuronlist<-function(x, subset=NULL, OmitFailures=NA, ...){
 #' plot(da2pns.L, col='red')
 #' plot(da2pns.R.L, col='blue', add=TRUE)
 #' }
-tpsreg <- function(sample, reference, lambda=1e-8, ...){
+tpsreg <- function(sample, reference, lambda=1e-8, precompute=FALSE, ...){
   refmat <- data.matrix(sample)
   tarmat <- data.matrix(reference)
   reg <- structure(
     list(refmat=refmat, tarmat=tarmat, lambda=lambda, ...),
     class='tpsreg')
   reg$hash <- digest::digest(list(refmat, tarmat, lambda))
+  if(isTRUE(precompute))
+    reg$trafo <- list(fwd=tps_solve(reg, 'fwd'), rev=tps_solve(reg, 'rev'))
   reg
+}
+
+# Solve a tpsreg in one direction, returning a Morpho tpsCoeff object
+tps_solve <- function(reg, dir=c('fwd', 'rev'), threads=0) {
+  dir <- match.arg(dir)
+  lambda <- if(is.null(reg$lambda)) 1e-8 else reg$lambda
+  src <- if(dir=='fwd') reg$tarmat else reg$refmat
+  dst <- if(dir=='fwd') reg$refmat else reg$tarmat
+  Morpho::computeTransform(x=src, y=dst, type='tps', lambda=lambda,
+                           threads=threads)
+}
+
+# As tps_solve, but keeping the result for the rest of the session
+tps_solve_cached <- function(reg, dir, threads=0) {
+  lambda <- if(is.null(reg$lambda)) 1e-8 else reg$lambda
+  hash <- if(is.null(reg$hash))
+    digest::digest(list(reg$refmat, reg$tarmat, lambda)) else reg$hash
+  key <- paste0(hash, '_', dir)
+  if(is.null(.tpsreg_cache[[key]]))
+    .tpsreg_cache[[key]] <- tps_solve(reg, dir, threads=threads)
+  .tpsreg_cache[[key]]
 }
 
 #' @description \code{xformpoints.tpsreg} enables \code{\link[nat]{xform}} and
@@ -460,18 +492,9 @@ tpsreg <- function(sample, reference, lambda=1e-8, ...){
 #' @param threads Number of threads passed to Morpho (\code{0} = default).
 #' @export
 xformpoints.tpsreg <- function(reg, points, swap=NULL, threads=0, ...){
-  lambda <- if(is.null(reg$lambda)) 1e-8 else reg$lambda
   dir <- if(isTRUE(swap) || isTRUE(attr(reg, 'swap'))) 'rev' else 'fwd'
-  hash <- if(is.null(reg$hash))
-    digest::digest(list(reg$refmat, reg$tarmat, lambda)) else reg$hash
-  key <- paste0(hash, '_', dir)
-  trafo <- .tpsreg_cache[[key]]
-  if(is.null(trafo)) {
-    src <- if(dir=='fwd') reg$tarmat else reg$refmat
-    dst <- if(dir=='fwd') reg$refmat else reg$tarmat
-    trafo <- Morpho::computeTransform(x=src, y=dst, type='tps',
-                                      lambda=lambda, threads=threads)
-    .tpsreg_cache[[key]] <- trafo
-  }
+  trafo <- reg$trafo[[dir]]
+  if(is.null(trafo))
+    trafo <- tps_solve_cached(reg, dir, threads=threads)
   Morpho::applyTransform(points, trafo, threads=threads)
 }
