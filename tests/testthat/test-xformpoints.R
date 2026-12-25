@@ -106,4 +106,31 @@ test_that("Thin plate spine registration", {
   
 })
 
+test_that("precomputed thin plate spline registration", {
+  xyz=xyzmatrix(kcs20)
+  landmarks=xyz[round(seq(1, nrow(xyz), length.out=20)),]
+  landmarkst=landmarks/1.5+sin(landmarks/20)
+  pts=xyz[1:50,]
+
+  reg=tpsreg(landmarkst, landmarks)
+  tf=tempfile(fileext = '.rds')
+  on.exit(unlink(tf))
+  saveRDS(tpsreg(landmarkst, landmarks, precompute = TRUE), tf)
+  prereg=readRDS(tf)
+
+  # stored solutions should be used without adding to the session cache
+  rm(list=ls(.tpsreg_cache), envir = .tpsreg_cache)
+  fwd=xform(pts, prereg)
+  rev=xform(pts, prereg, swap=TRUE)
+  rev2=xform(pts, reglist(prereg, swap=TRUE))
+  expect_length(ls(.tpsreg_cache), 0L)
+
+  expect_equal(fwd, xform(pts, reg))
+  expect_equal(rev, xform(pts, reg, swap=TRUE))
+  expect_equal(rev2, rev)
+  expect_false(isTRUE(all.equal(fwd, rev)))
+  # one solution per direction
+  expect_length(ls(.tpsreg_cache), 2L)
+})
+
 }

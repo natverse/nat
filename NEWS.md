@@ -1,3 +1,10 @@
+# nat (development version)
+
+* `tpsreg()` gains a `precompute` argument to solve the thin plate spline in both
+  directions and store the solutions in the registration. This avoids repeating a
+  slow solve in every session for registrations with many landmarks that are
+  saved to disk or bundled with a package.
+
 # nat 1.11.1
 
 * `pointsinside()` now uses natcpp's (>= 0.3.2) generalised winding-number test
