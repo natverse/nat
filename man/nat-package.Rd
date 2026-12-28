@@ -171,6 +171,12 @@ neuroanatomical data, especially representations of neurons.
   possible values. When unset is equivalent to special value \code{'auto'}.
   To suppress altogether, use \code{nat.progress="none"}.}
 
+  \item{\code{nat.stitch_algorithm}}{ The default algorithm used by
+  \code{\link{stitch_neurons_mst}}, one of \code{'boruvka'} (used when
+  unset), \code{'igraph'} or \code{'fastcore'}. For example
+  \code{options(nat.stitch_algorithm='igraph')} switches to the classic
+  algorithm used by nat 1.11.1 and earlier.}
+
   \item{\code{nat.use_natcpp}}{ Whether or not to use the
   \href{https://natverse.org/natcpp/}{natcpp} package (if available) to
   accelerate some basic neuron processing functions. Set to \code{FALSE} if

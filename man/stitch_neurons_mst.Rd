@@ -8,7 +8,7 @@ stitch_neurons_mst(
   x,
   threshold = Inf,
   k = 10L,
-  algorithm = c("igraph", "boruvka", "fastcore")
+  algorithm = getOption("nat.stitch_algorithm", default = "boruvka")
 )
 }
 \arguments{
@@ -23,9 +23,9 @@ that they are likely to be spurious.}
 \item{k}{The number of nearest neighbours to consider when trying to merge
 different clusters. Only used when \code{algorithm="igraph"}.}
 
-\item{algorithm}{The method used to find the new edges. The default,
-\code{"igraph"}, gives the same results as earlier versions of nat. The
-others are faster for neurons with many fragments (see details).}
+\item{algorithm}{The method used to find the new edges: \code{"boruvka"} (the
+default), \code{"igraph"} or \code{"fastcore"}. The default can be changed
+with \code{options(nat.stitch_algorithm)}. See details.}
 }
 \value{
 A single \code{neuron} object containing all input fragments.
@@ -47,20 +47,25 @@ The neurons are joined using the minimum spanning tree i.e. the tree
   are on a regular grid) and the algorithms can then choose different ones.
   \itemize{
 
-  \item \code{"igraph"} (the default) uses \code{igraph::\link[igraph]{mst}}
-  and always gives the same result as earlier versions of nat. Note that it
+  \item \code{"boruvka"} (the default) joins each fragment to its nearest
+  neighbour, repeating until there is only one.
+
+  \item \code{"igraph"} uses \code{igraph::\link[igraph]{mst}}. This is the
+  classic algorithm, which always gives the same result as nat 1.11.1 and
+  earlier. It is slower for neurons with hundreds of fragments. Note that it
   can leave out part of the neuron if two fragments have a point at exactly
   the same position. The other algorithms do not have this problem.
 
-  \item \code{"boruvka"} joins each fragment to its nearest neighbour,
-  repeating until there is only one. This is faster for neurons with hundreds
-  of fragments.
-
   \item \code{"fastcore"} uses the Rust code in the suggested
   \href{https://github.com/schlegelp/fastcore-rs}{nat.fastcore} package,
-  which must be installed.
+  which must be installed. This is the fastest option.
 
   }
+
+  You can change the default for all calls, including those made by other
+  packages, by setting the \code{nat.stitch_algorithm} option. For example
+  \code{options(nat.stitch_algorithm="igraph")} switches to the classic
+  algorithm.
 
   If you wish to process a neuronlist containing multiple neurons each of
   which must have all their subtrees stitched then you must use
@@ -100,6 +105,11 @@ plot(np)
 nph=stitch_neurons_mst(np)
 # note that the root remains the same as the input neuron (np)
 plot(nph)
+
+# use the classic algorithm to get the same results as nat 1.11.1 and earlier
+op <- options(nat.stitch_algorithm = "igraph")
+nph2=stitch_neurons_mst(np)
+options(op)
 }
 \seealso{
 \code{\link{simplify_neuron}}, \code{\link{spine}},
