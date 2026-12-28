@@ -335,6 +335,60 @@ test_that("Stitch a neuron that has been fragmented", {
 })
 
 
+# simple version comparing one pair of clusters at a time. The order of the edges
+# matters because it determines how igraph::mst breaks ties.
+pairwise_candidate_edges <- function(xyz, membership, csize, k) {
+  ccsort <- order(csize, decreasing = TRUE)
+  edges <- NULL
+  for (i in seq_len(length(ccsort) - 1)) {
+    for (j in (i + 1):length(ccsort)) {
+      base <- which(membership == ccsort[i])
+      target <- which(membership == ccsort[j])
+      kk <- min(k, length(base), length(target))
+      nn <- nabor::knn(xyz[base, , drop = FALSE], xyz[target, , drop = FALSE], k = kk)
+      nearest <- base[nn$nn.idx[order(nn$nn.dists)[seq_len(kk)]]]
+      edges <- rbind(edges, as.matrix(expand.grid(nearest, target)))
+    }
+  }
+  unname(t(edges))
+}
+
+test_that("candidate edges match pairwise comparison of clusters", {
+  set.seed(42)
+  # integer coordinates so there are many ties; nb some clusters have one point
+  xyz <- matrix(sample(0:8, 300, replace = TRUE), ncol = 3)
+  membership <- c(1:12, sample(12, 88, replace = TRUE, prob = 12:1))
+  csize <- tabulate(membership)
+  for (k in c(1, 2.5, 3, 10, Inf)) {
+    expect_equal(candidate_edges_mst(xyz, membership, csize, k = k),
+                 pairwise_candidate_edges(xyz, membership, csize, k = floor(k)))
+  }
+  
+  fragneuron <- readRDS("testdata/neuron/fragmented_neuron.rds")
+  cc <- igraph::components(as.ngraph(fragneuron))
+  expect_equal(
+    candidate_edges_mst(xyzmatrix(fragneuron), cc$membership, cc$csize),
+    pairwise_candidate_edges(xyzmatrix(fragneuron), cc$membership, cc$csize, k = 10L))
+})
+
+test_that("stitch_neurons_mst respects threshold", {
+  # three collinear fragments (one a single point) separated by 2 and 10 units
+  n <- as.neuron(data.frame(PointNo = 1:6, Label = 2L, X = c(0:2, 4, 14, 15), 
+                            Y = 0, Z = 0, W = 1, Parent = c(-1, 1, 2, -1, -1, 5)))
+  expect_equal(n$nTrees, 3)
+  whole <- stitch_neurons_mst(n)
+  expect_equal(whole$NumPoints, 6)
+  expect_equal(sum(seglengths(whole)), 15)
+  
+  expect_warning(part <- stitch_neurons_mst(n, threshold = 5),
+                 "edge length10 is above threshold")
+  expect_equal(part$NumPoints, 4)
+  # one warning for each edge that is not joined
+  w <- capture_warnings(stitch_neurons_mst(n, threshold = 1))
+  expect_equal(sum(grepl("is above threshold", w)), 2)
+})
+
+
 test_that("nodes distal to a given node", {
   n = Cell07PNs[[1]]
   rootnode <- rootpoints(n)
