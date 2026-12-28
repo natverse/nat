@@ -58,7 +58,9 @@ Suggests:
     brotli,
     jsonlite
 Enhances:
+    nat.fastcore (>= 0.5.0),
     natcpp
+Additional_repositories: https://schlegelp.r-universe.dev
 License: GPL-3
 LazyData: yes
 Collate:

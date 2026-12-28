@@ -2,6 +2,10 @@
 
 * `stitch_neurons_mst()` is much faster for neurons with many fragments (e.g. <1s
   rather than 44s for a neuron with 268 fragments). The results are unchanged.
+* `stitch_neurons_mst()` gains an `algorithm` argument. The default, `"igraph"`,
+  gives the same results as before. `"boruvka"` (pure R) and `"fastcore"` (Rust,
+  needs the nat.fastcore package) are faster for neurons with hundreds of
+  fragments, but can choose different joins when several have equal length.
 
 # nat 1.11.1
 

@@ -4,7 +4,12 @@
 \alias{stitch_neurons_mst}
 \title{Stitch multiple fragments into single neuron using minimum spanning tree}
 \usage{
-stitch_neurons_mst(x, threshold = Inf, k = 10L)
+stitch_neurons_mst(
+  x,
+  threshold = Inf,
+  k = 10L,
+  algorithm = c("igraph", "boruvka", "fastcore")
+)
 }
 \arguments{
 \item{x}{Fragments that could be a \code{\link{neuronlist}} containing
@@ -16,7 +21,11 @@ prevents the merging of vertices that are so far away from the main neuron
 that they are likely to be spurious.}
 
 \item{k}{The number of nearest neighbours to consider when trying to merge
-different clusters.}
+different clusters. Only used when \code{algorithm="igraph"}.}
+
+\item{algorithm}{The method used to find the new edges. The default,
+\code{"igraph"}, gives the same results as earlier versions of nat. The
+others are faster for neurons with many fragments (see details).}
 }
 \value{
 A single \code{neuron} object containing all input fragments.
@@ -32,6 +41,26 @@ The neurons are joined using the minimum spanning tree i.e. the tree
 
   Note that when a threshold length is used, it must be specified in the same
   units (microns, nm etc) as the neuron being stitched.
+
+  All values of \code{algorithm} look for the edges with the minimum total
+  length. However there may be several edges of equal length (e.g. when points
+  are on a regular grid) and the algorithms can then choose different ones.
+  \itemize{
+
+  \item \code{"igraph"} (the default) uses \code{igraph::\link[igraph]{mst}}
+  and always gives the same result as earlier versions of nat. Note that it
+  can leave out part of the neuron if two fragments have a point at exactly
+  the same position. The other algorithms do not have this problem.
+
+  \item \code{"boruvka"} joins each fragment to its nearest neighbour,
+  repeating until there is only one. This is faster for neurons with hundreds
+  of fragments.
+
+  \item \code{"fastcore"} uses the Rust code in the suggested
+  \href{https://github.com/schlegelp/fastcore-rs}{nat.fastcore} package,
+  which must be installed.
+
+  }
 
   If you wish to process a neuronlist containing multiple neurons each of
   which must have all their subtrees stitched then you must use
