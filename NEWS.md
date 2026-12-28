@@ -1,3 +1,8 @@
+# nat (development version)
+
+* `stitch_neurons_mst()` is much faster for neurons with many fragments (e.g. <1s
+  rather than 44s for a neuron with 268 fragments). The results are unchanged.
+
 # nat 1.11.1
 
 * `pointsinside()` now uses natcpp's (>= 0.3.2) generalised winding-number test
