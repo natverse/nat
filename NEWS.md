@@ -1,4 +1,4 @@
-# nat (development version)
+# nat 1.12.0
 
 * `stitch_neurons_mst()` is much faster for neurons with many fragments (e.g.
   0.03s rather than 44s for a neuron with 268 fragments). It now uses a new
