@@ -1,3 +1,19 @@
+# nat 1.12.0
+
+* `stitch_neurons_mst()` is much faster for neurons with many fragments (e.g.
+  0.03s rather than 44s for a neuron with 268 fragments). It now uses a new
+  algorithm by default (`"boruvka"`, pure R). This finds joins with the same
+  minimum total length, but can choose different ones when several have equal
+  length. It also no longer leaves out part of a neuron when two fragments have
+  a point at exactly the same position.
+* `stitch_neurons_mst()` gains an `algorithm` argument. `"igraph"` is a faster
+  version of the classic algorithm with results identical to earlier versions of
+  nat. `"fastcore"` (Rust) is the fastest, but needs the
+  [nat.fastcore](https://github.com/schlegelp/fastcore-rs) package.
+* The new `nat.stitch_algorithm` option changes the default, including for calls
+  made by other packages. Use `options(nat.stitch_algorithm="igraph")` to switch
+  back to the classic algorithm.
+
 # nat 1.11.1
 
 * `pointsinside()` now uses natcpp's (>= 0.3.2) generalised winding-number test

@@ -335,6 +335,122 @@ test_that("Stitch a neuron that has been fragmented", {
 })
 
 
+test_that("stitch_neurons_mst igraph algorithm gives same results as original version", {
+  set.seed(42)
+  # nb whole number coordinates give many ties
+  nl <- list(readRDS("testdata/neuron/fragmented_neuron.rds"),
+             fragmented_test_neuron(100, 12), fragmented_test_neuron(60, 30),
+             fragmented_test_neuron(100, 12, grid = FALSE))
+  for (n in nl) {
+    for (k in c(1, 3, 10, Inf)) {
+      expect_equal(stitch_neurons_mst(n, k = k, algorithm = "igraph"),
+                   stitch_neurons_mst_classic(n, k = k))
+    }
+  }
+  fragments <- neuronlist(nl[[2]], nl[[4]])
+  expect_equal(stitch_neurons_mst(fragments, algorithm = "igraph"),
+               stitch_neurons_mst_classic(fragments))
+  
+  # a threshold that leaves some fragments out
+  w <- capture_warnings(s <- stitch_neurons_mst(nl[[3]], threshold = 1,
+                                               algorithm = "igraph"))
+  wc <- capture_warnings(sc <- stitch_neurons_mst_classic(nl[[3]], threshold = 1))
+  expect_equal(s, sc)
+  expect_equal(w, wc)
+  expect_gt(length(w), 0)
+})
+
+test_that("stitch_neurons_mst algorithms add the same length", {
+  algorithms <- c("igraph", "boruvka")
+  if (requireNamespace("nat.fastcore", quietly = TRUE,
+                       versionCheck = list(op = ">=", version = "0.5.0")))
+    algorithms <- c(algorithms, "fastcore")
+  
+  set.seed(42)
+  nl <- list(readRDS("testdata/neuron/fragmented_neuron.rds"),
+             fragmented_test_neuron(100, 12), fragmented_test_neuron(60, 30),
+             fragmented_test_neuron(300, 5, grid = FALSE),
+             neuronlist(fragmented_test_neuron(50, 5), Cell07PNs[[1]]))
+  for (n in nl) {
+    res <- lapply(algorithms, function(a) stitch_neurons_mst(n, algorithm = a))
+    npoints <- if (is.neuronlist(n)) sum(sapply(n, function(x) nrow(x$d))) else nrow(n$d)
+    for (r in res) {
+      expect_equal(r$nTrees, 1)
+      expect_equal(r$NumPoints, npoints)
+      expect_equal(sum(seglengths(r)), sum(seglengths(res[[1]])))
+    }
+  }
+  expect_error(stitch_neurons_mst(nl[[1]], algorithm = "rhubarb"))
+  
+  # missing coordinates
+  bad <- nl[[2]]
+  bad$d$X[1:50] <- NA
+  for (a in algorithms) expect_error(stitch_neurons_mst(bad, algorithm = a))
+})
+
+test_that("nat.stitch_algorithm option sets the default algorithm", {
+  # nb whole number coordinates so that the algorithms choose different joins
+  set.seed(42)
+  n <- fragmented_test_neuron(100, 12)
+  classic <- stitch_neurons_mst(n, algorithm = "igraph")
+  boruvka <- stitch_neurons_mst(n, algorithm = "boruvka")
+  expect_false(isTRUE(all.equal(classic, boruvka)))
+  
+  op <- options(nat.stitch_algorithm = NULL)
+  on.exit(options(op))
+  expect_equal(stitch_neurons_mst(n), boruvka)
+  options(nat.stitch_algorithm = "igraph")
+  expect_equal(stitch_neurons_mst(n), classic)
+  expect_equal(stitch_neurons_mst(n, algorithm = "boruvka"), boruvka)
+  options(nat.stitch_algorithm = "rhubarb")
+  expect_error(stitch_neurons_mst(n), "should be one of")
+})
+
+test_that("default algorithm keeps fragments that touch each other", {
+  # nb the igraph algorithm leaves out 4 of these 6 points
+  n <- as.neuron(data.frame(PointNo = 1:6, Label = 2L, X = c(0, 0, 1, 1, 2, 1),
+                            Y = c(0, 1, 0, 0, 1, 0), Z = 0, W = 1,
+                            Parent = c(-1, 1, -1, 3, -1, 5)))
+  expect_equal(n$nTrees, 3)
+  whole <- stitch_neurons_mst(n, algorithm = "boruvka")
+  expect_equal(whole$nTrees, 1)
+  expect_equal(whole$NumPoints, 6)
+})
+
+test_that("boruvka joins fragments beyond the nearest neighbours of each point", {
+  # two tight clumps which each have more than k points plus two single points
+  set.seed(1)
+  xyz <- rbind(matrix(runif(90), ncol = 3), matrix(runif(90), ncol = 3) + 100, 
+               c(50, 50, 50), c(300, 300, 300))
+  membership <- rep(c(7, 2, 5, 9), c(30, 30, 1, 1))
+  joins <- joining_edges_boruvka(xyz, membership)
+  # check against single linkage clustering of all points
+  d <- as.matrix(dist(xyz))
+  d[outer(membership, membership, "==")] <- 0
+  heights <- hclust(as.dist(d), method = "single")$height
+  expect_equal(sort(joins$length), sort(heights[heights > 0]))
+})
+
+test_that("stitch_neurons_mst respects threshold", {
+  # three collinear fragments (one a single point) separated by 2 and 10 units
+  n <- as.neuron(data.frame(PointNo = 1:6, Label = 2L, X = c(0:2, 4, 14, 15), 
+                            Y = 0, Z = 0, W = 1, Parent = c(-1, 1, 2, -1, -1, 5)))
+  expect_equal(n$nTrees, 3)
+  for (algorithm in c("igraph", "boruvka")) {
+    whole <- stitch_neurons_mst(n, algorithm = algorithm)
+    expect_equal(whole$NumPoints, 6)
+    expect_equal(sum(seglengths(whole)), 15)
+  
+    expect_warning(part <- stitch_neurons_mst(n, threshold = 5, algorithm = algorithm),
+                   "edge length10 is above threshold")
+    expect_equal(part$NumPoints, 4)
+    # one warning for each edge that is not joined
+    w <- capture_warnings(stitch_neurons_mst(n, threshold = 1, algorithm = algorithm))
+    expect_equal(sum(grepl("is above threshold", w)), 2)
+  }
+})
+
+
 test_that("nodes distal to a given node", {
   n = Cell07PNs[[1]]
   rootnode <- rootpoints(n)

@@ -998,6 +998,31 @@ robust_max=function(x) {
 #'   Note that when a threshold length is used, it must be specified in the same
 #'   units (microns, nm etc) as the neuron being stitched.
 #'
+#'   All values of \code{algorithm} look for the edges with the minimum total
+#'   length. However there may be several edges of equal length (e.g. when points
+#'   are on a regular grid) and the algorithms can then choose different ones.
+#'   \itemize{
+#'
+#'   \item \code{"boruvka"} (the default) joins each fragment to its nearest
+#'   neighbour, repeating until there is only one.
+#'
+#'   \item \code{"igraph"} uses \code{igraph::\link[igraph]{mst}}. This is the
+#'   classic algorithm, which always gives the same result as nat 1.11.1 and
+#'   earlier. It is slower for neurons with hundreds of fragments. Note that it
+#'   can leave out part of the neuron if two fragments have a point at exactly
+#'   the same position. The other algorithms do not have this problem.
+#'
+#'   \item \code{"fastcore"} uses the Rust code in the suggested
+#'   \href{https://github.com/schlegelp/fastcore-rs}{nat.fastcore} package,
+#'   which must be installed. This is the fastest option.
+#'
+#'   }
+#'
+#'   You can change the default for all calls, including those made by other
+#'   packages, by setting the \code{nat.stitch_algorithm} option. For example
+#'   \code{options(nat.stitch_algorithm="igraph")} switches to the classic
+#'   algorithm.
+#'
 #'   If you wish to process a neuronlist containing multiple neurons each of
 #'   which must have all their subtrees stitched then you must use
 #'   \code{\link{nlapply}} to process the list iteratively.
@@ -1008,7 +1033,10 @@ robust_max=function(x) {
 #'   prevents the merging of vertices that are so far away from the main neuron
 #'   that they are likely to be spurious.
 #' @param k The number of nearest neighbours to consider when trying to merge
-#'   different clusters.
+#'   different clusters. Only used when \code{algorithm="igraph"}.
+#' @param algorithm The method used to find the new edges: \code{"boruvka"} (the
+#'   default), \code{"igraph"} or \code{"fastcore"}. The default can be changed
+#'   with \code{options(nat.stitch_algorithm)}. See details.
 #' @return A single \code{neuron} object containing all input fragments.
 #' @author Sridhar Jagannathan \email{j.sridharrajan@gmail.com}
 #' @seealso \code{\link{simplify_neuron}}, \code{\link{spine}},
@@ -1048,7 +1076,22 @@ robust_max=function(x) {
 #' nph=stitch_neurons_mst(np)
 #' # note that the root remains the same as the input neuron (np)
 #' plot(nph)
-stitch_neurons_mst <- function(x, threshold = Inf, k=10L) {
+#'
+#' # use the classic algorithm to get the same results as nat 1.11.1 and earlier
+#' op <- options(nat.stitch_algorithm = "igraph")
+#' nph2=stitch_neurons_mst(np)
+#' options(op)
+stitch_neurons_mst <- function(x, threshold = Inf, k=10L,
+                               algorithm = getOption("nat.stitch_algorithm",
+                                                     default = "boruvka")) {
+  algorithm <- match.arg(algorithm, c("boruvka", "igraph", "fastcore"))
+  if (identical(algorithm, "fastcore") &&
+      !requireNamespace("nat.fastcore", quietly = TRUE,
+                        versionCheck = list(op = ">=", version = "0.5.0")))
+    stop("Please install nat.fastcore (>= 0.5.0) to use algorithm = \"fastcore\":\n",
+         "install.packages(\"nat.fastcore\", repos = ",
+         "c(\"https://schlegelp.r-universe.dev\", getOption(\"repos\")))")
+  
   #Step 1: First check if the input is fragmented and then proceed further..
   if(is.neuron(x)){
     if(x$nTrees == 1){
@@ -1082,126 +1125,39 @@ stitch_neurons_mst <- function(x, threshold = Inf, k=10L) {
     stop("x must be a neuronlist or a neuron object!")
   }
   
-  #make a copy of the master graph now..
-  masterng <- ng
-  
   #Step 3a: Find the rootnode of the largest cluster, this will be the rootnode of the stitched neuron..
   cc=igraph::components(ng)
   sorted=order(cc$csize, decreasing = T)
   root_points <- rootpoints(ng, original.ids = FALSE)
   master_root <- names(which(cc$membership[root_points] == sorted[1]))
   
-  #Step 3b: Set the weights of existing edges to zero, so they are not affected by
-  #any operations done below..
-  igraph::E(ng)$weight = 0
+  #Step 4: Find the shortest set of new edges that will join all the clusters..
+  xyz <- xyzmatrix(x)
+  if (!identical(algorithm, "igraph") && !all(is.finite(xyz)))
+    stop("Cannot stitch a neuron with missing or infinite coordinates!")
+  joins <- switch(
+    algorithm,
+    igraph = joining_edges_igraph(ng, xyz, cc, k = k),
+    boruvka = joining_edges_boruvka(xyz, cc$membership),
+    fastcore = joining_edges_fastcore(xyz, cc$membership)
+  )
+  weight_attr <- joins$length
   
-  #Step 4: Find all the leaf nodes now, these are the potential sites to stitch..
-  root_id <- which(names(V(ng)) == master_root)
-  leaves = 1:length(V(ng))#actually use all of them including the root
-  
-  #Step 5: Create list of edges that will be added (from potential sites..) and compute the distances between them..
-  #Now divide them into clusters and compute combinations among them..
-  cc_membership <- unique(cc$membership)
-  combedge_start <- NULL
-  combedge_stop <- NULL
-  
-  xyz <- xyzmatrix(x) #for using with knn..
-  
-  ccsort=order(cc$csize, decreasing = TRUE)
-  for (i in 1:(length(cc_membership)-1)){
-    for (j in (i+1):length(cc_membership)) {
-      clusterbaseidx=ccsort[i]
-      clustertargetidx=ccsort[j]
-      leaves_base <- intersect(leaves, which(cc$membership == clusterbaseidx))
-      leaves_target <- intersect(leaves, which(cc$membership == clustertargetidx))
-      
-      #take the locations of pts in base leaf and target leaf..
-      base_pt=xyz[leaves_base,]
-      target_pt=xyz[leaves_target,]
-      
-      #find the pts nearest in base leaf to the target leaf..
-      minval <- min(k,length(leaves_base),length(leaves_target))
-      if(minval == 1){#For processing point inputs..
-        if(!is.matrix(base_pt)){base_pt = t(base_pt)}
-        if(!is.matrix(target_pt)){target_pt = t(target_pt)}
-      }
-      nnres=nabor::knn(base_pt, target_pt, k=minval) #Get k nearest pts in base_pt
-      
-      
-      sortedvals <- sort(nnres$nn.dists,index.return = T)
-      sortedidx <- arrayInd(sortedvals$ix, dim(nnres$nn.dists))
-      
-      #The first column here is coresponds to 'leaves_target', the second to 'leaves_base'
-      targetpt_idx = sortedidx[1:minval,1]
-      basept_idx_temp = sortedidx[1:minval,2]
-      
-      basept_idx = NULL
-      for (bpidx in 1:length(basept_idx_temp)){
-        basept_idx  = c(basept_idx,nnres$nn.idx[targetpt_idx[bpidx],basept_idx_temp[bpidx]])
-      }
-      
-      trunc_base <- leaves_base[basept_idx]
-      trunc_target <- leaves_target[targetpt_idx]
-      
-      #based on the nearest points in base cluster, but all pts in target cluster..
-      leaves_combo <- expand.grid(trunc_base,leaves_target) 
-      #Only based on actual nearest points in both clusters..
-      #leaves_combo <- cbind(trunc_base,trunc_target) 
-      
-      
-      #leaves_combo <- expand.grid(leaves_base,leaves_target)
-      combedge_start <- c(combedge_start,leaves_combo[,1])
-      combedge_stop <- c(combedge_stop,leaves_combo[,2])
-    }
-    
-  }
-  
-  #edge_list <- utils::combn(leaves,m =2)
-  edge_list <- rbind(combedge_start,combedge_stop)
-  
-  
-  starts<-edge_list[1,]
-  stops<-edge_list[2,]
-  
-  # nb drop = FALSE to ensure that we always have a matrix
-  vecs=xyz[stops, , drop=FALSE] - xyz[starts, , drop=FALSE]
-  weights=sqrt(rowSums(vecs*vecs))
-  
-  #Step 6: Add those edges and create a new graph..
-  mod_graph <- igraph::add_edges(ng,edge_list,"weight"= weights)
-  
-  #Step 7: Find the minimum spanning tree of the new graph..
-  mst <- igraph::mst(mod_graph)
-  
-  #Step 8: Find the new edges added by the mst..
-  new_edges <- igraph::difference(igraph::E(mst),igraph::E(masterng))
-  
-  newedge_list <- igraph::as_ids(new_edges)
-  
-  rawel <- igraph::ends(mst,new_edges)
-  weight_attr <- igraph::edge_attr(graph = mst, 'weight', index = new_edges)
-  nodenames <- names(igraph::V(masterng))
-  
-  #Step 9: Now add the new edges in the master graph vertex by vertex..
-  stitchedng <- masterng
-  for (idx in 1:nrow(rawel)) {
-    vertex_ids <- match(rawel[idx, ], nodenames)
-    if (isTRUE(is.finite(threshold))){
-      #Choose only those edges that are below a certain threshold..
-      if(weight_attr[idx]<=threshold){
-        stitchedng <- igraph::add_edges(stitchedng, c(vertex_ids[[1]], vertex_ids[[2]]), 
-                                        "weight" = weight_attr[idx])
-      }else{
-        warning(paste0("Could not connect two vertices as edge length", 
-                       round(weight_attr[idx],digits = 2), " is above threshold"))
-      }
-    } else {
-      stitchedng <- igraph::add_edges(stitchedng, c(vertex_ids[[1]], vertex_ids[[2]]), 
-                                      "weight" = weight_attr[idx])
+  #Step 5: Now add the new edges to the graph in one go..
+  toadd <- rep(TRUE, length(weight_attr))
+  if (isTRUE(is.finite(threshold))){
+    #Choose only those edges that are below a certain threshold..
+    toadd <- weight_attr <= threshold
+    for (w in weight_attr[!toadd]) {
+      warning(paste0("Could not connect two vertices as edge length", 
+                     round(w, digits = 2), " is above threshold"))
     }
   }
+  stitchedng <- igraph::add_edges(ng,
+                                  t(joins$ends[toadd, , drop = FALSE]),
+                                  "weight" = weight_attr[toadd])
   
-  #Step 10: Now keep only vertices that are connected to the master root and cross verify the same..
+  #Step 6: Now keep only vertices that are connected to the master root and cross verify the same..
   cc_stitched=igraph::components(stitchedng)
   stitchedroot_id <- which(names(V(stitchedng)) == master_root)
   verticestoprune <- which(cc_stitched$membership != cc_stitched$membership[stitchedroot_id])
@@ -1212,11 +1168,248 @@ stitch_neurons_mst <- function(x, threshold = Inf, k=10L) {
   
   stitchedng=igraph::delete_vertices(stitchedng, verticestoprune)
   
-  #Step 11: Set the root of the stitched graph now..
+  #Step 7: Set the root of the stitched graph now..
   stitchedneuron <- as.neuron(stitchedng, origin = master_root)
   if(stitchedneuron$nTrees!= 1){
     stop('The neuron being returned has multiple fragments')}
   stitchedneuron
+}
+
+#' Find the edges that join the clusters of a fragmented neuron
+#'
+#' @details These functions all return a set of edges with the minimum total
+#'   length, but they can make different choices between edges of equal length.
+#'
+#'   \code{joining_edges_igraph} adds candidate edges between every pair of
+#'   clusters to the graph and then uses \code{igraph::mst}.
+#'
+#'   \code{joining_edges_boruvka} uses Boruvka's algorithm. In each round every
+#'   cluster is joined to its nearest neighbour, so there are at most
+#'   \code{log2(n)} rounds. The nearest neighbours of each point are only found
+#'   once. A cluster needs a new search only when those neighbours do not
+#'   include its closest point in another cluster.
+#'
+#'   \code{joining_edges_fastcore} uses \code{nat.fastcore::stitch_fragments}.
+#' @param ng An ngraph object
+#' @param xyz Matrix of 3D coordinates
+#' @param cc The result of \code{igraph::components(ng)}
+#' @param membership Cluster for each point
+#' @param k Maximum number of nearest neighbours
+#' @return A list containing \code{ends}, a 2 column matrix of point indices, and
+#'   \code{length}, the length of each edge.
+#' @noRd
+joining_edges_igraph <- function(ng, xyz, cc, k = 10L) {
+  # Drop the weights of existing edges (they are set to zero below)
+  # nb igraph::mst is much slower for large graphs with a weight attribute
+  unweighted <- ng
+  if("weight" %in% igraph::edge_attr_names(ng))
+    unweighted <- igraph::delete_edge_attr(ng, "weight")
+  
+  # Find candidate edges between every pair of clusters and add to the graph
+  edge_list <- candidate_edges_mst(xyz, cc$membership, cc$csize, k = k)
+  weights <- edge_lengths(xyz, edge_list[1, ], edge_list[2, ])
+  mod_graph <- igraph::add_edges(unweighted, edge_list)
+  
+  # Existing edges have zero weight so that they are always kept
+  mst <- igraph::mst(mod_graph, weights = c(rep(0, igraph::ecount(ng)), weights))
+  new_edges <- igraph::difference(igraph::E(mst), igraph::E(ng))
+  
+  rawel <- igraph::ends(mst, new_edges)
+  # nb lengths use vertex indices, not names, since names could be repeated
+  ends <- igraph::ends(mst, new_edges, names = FALSE)
+  list(ends = matrix(match(rawel, names(igraph::V(ng))), ncol = 2),
+       length = edge_lengths(xyz, ends[, 1], ends[, 2]))
+}
+
+#' @noRd
+joining_edges_boruvka <- function(xyz, membership, k = 10L) {
+  xyz <- unname(xyz)
+  cl <- match(membership, unique(membership))
+  npts <- length(cl)
+  pts <- seq_len(npts)
+  ncl <- max(cl)
+  nn <- nabor::knn(xyz, k = min(k, npts))
+  # distance to the last neighbour of each point, shortest first
+  reach <- nn$nn.dists[, ncol(nn$nn.dists)]
+  byreach <- order(reach)
+  # links from each point to its neighbours in other clusters, shortest first
+  links <- list(from = rep(pts, ncol(nn$nn.idx)), to = c(nn$nn.idx),
+                dist = c(nn$nn.dists))
+  subset_links <- function(i) lapply(links, "[", i)
+  links <- subset_links(which(cl[links$from] != cl[links$to]))
+  links <- subset_links(order(links$dist))
+  ends <- list()
+  
+  while (ncl > 1L) {
+    # the shortest link for each cluster (Inf if there isn't one)
+    from <- to <- integer(ncl)
+    d <- rep(Inf, ncl)
+    shortest <- which(!duplicated(cl[links$from]))
+    i <- cl[links$from[shortest]]
+    from[i] <- links$from[shortest]
+    to[i] <- links$to[shortest]
+    d[i] <- links$dist[shortest]
+    
+    # if every neighbour of a point is in its own cluster, then points in other
+    # clusters are at least as far away as the last of those neighbours
+    limit <- rep(Inf, ncl)
+    enclosed <- rep(TRUE, npts)
+    enclosed[links$from] <- FALSE
+    unseen <- byreach[enclosed[byreach]]
+    unseen <- unseen[!duplicated(cl[unseen])]
+    limit[cl[unseen]] <- reach[unseen]
+    search <- which(d > limit)
+    skip <- integer()
+    if (length(search) > 1L) {
+      # no need to search the largest since other clusters will still be joined
+      skip <- search[which.max(tabulate(cl, ncl)[search])]
+      search <- setdiff(search, skip)
+    }
+    if (length(search)) {
+      # only need points that could have a shorter link than the current one
+      query <- which(enclosed & cl %in% search & reach < d[cl])
+      nni <- nearest_other_cluster(xyz, cl, query)
+      o <- order(cl[query], nni$dist)
+      o <- o[!duplicated(cl[query[o]])]
+      i <- cl[query[o]]
+      shorter <- nni$dist[o] < d[i]
+      o <- o[shorter]
+      i <- i[shorter]
+      from[i] <- query[o]
+      to[i] <- nni$idx[o]
+      d[i] <- nni$dist[o]
+    }
+    
+    # drop any redundant links e.g. when two clusters choose each other
+    use <- setdiff(seq_len(ncl), skip)
+    joined <- igraph::make_graph(rbind(cl[from[use]], cl[to[use]]), n = ncl,
+                                 directed = FALSE)
+    igraph::E(joined)$id <- use
+    forest <- igraph::mst(joined, weights = d[use])
+    keep <- igraph::E(forest)$id
+    ends[[length(ends) + 1L]] <- cbind(from[keep], to[keep])
+    
+    merged <- igraph::components(forest)
+    cl <- as.integer(merged$membership)[cl]
+    ncl <- merged$no
+    links <- subset_links(which(cl[links$from] != cl[links$to]))
+  }
+  ends <- do.call(rbind, ends)
+  list(ends = ends, length = edge_lengths(xyz, ends[, 1], ends[, 2]))
+}
+
+#' Find the nearest point in any other cluster for selected query points
+#'
+#' @details Searching for one cluster at a time would need a new search tree for
+#'   each cluster. Instead we number the clusters and split them into two groups
+#'   according to each binary digit of that number, searching for the nearest
+#'   point in the opposite group. Since any two clusters differ in at least one
+#'   digit, the closest of those points is the nearest one in any other cluster.
+#' @param cl Integer cluster for each point
+#' @param query Indices of the query points
+#' @return A list with the index of the nearest point and its distance
+#' @noRd
+nearest_other_cluster <- function(xyz, cl, query) {
+  # clusters without query points can share the number 0
+  id <- match(cl, unique(cl[query]), nomatch = 0L)
+  idx <- rep(NA_integer_, length(query))
+  dist <- rep(Inf, length(query))
+  bit <- 1L
+  while (bit <= max(id)) {
+    group <- bitwAnd(id, bit) > 0L
+    for (g in c(TRUE, FALSE)) {
+      from <- which(group[query] == g)
+      to <- which(group != g)
+      if (length(from) == 0L || length(to) == 0L) next
+      nn <- nabor::knn(xyz[to, , drop = FALSE], 
+                       xyz[query[from], , drop = FALSE], k = 1L)
+      closer <- nn$nn.dists[, 1] < dist[from]
+      idx[from[closer]] <- to[nn$nn.idx[closer, 1]]
+      dist[from[closer]] <- nn$nn.dists[closer, 1]
+    }
+    bit <- bit * 2L
+  }
+  list(idx = idx, dist = dist)
+}
+
+#' @noRd
+joining_edges_fastcore <- function(xyz, membership) {
+  res <- nat.fastcore::stitch_fragments(
+    as.integer(membership),
+    x = as.numeric(xyz[, 1]),
+    y = as.numeric(xyz[, 2]),
+    z = as.numeric(xyz[, 3]),
+    w = NULL, mask = NULL, max_dist = NULL
+  )
+  # nb fastcore uses 0-based indices
+  ends <- cbind(res$from, res$to) + 1L
+  list(ends = ends, length = edge_lengths(xyz, ends[, 1], ends[, 2]))
+}
+
+# Euclidean distance between pairs of points specified by row index
+edge_lengths <- function(xyz, from, to) {
+  # nb drop = FALSE to ensure that we always have a matrix
+  vecs <- xyz[to, , drop = FALSE] - xyz[from, , drop = FALSE]
+  sqrt(rowSums(vecs * vecs))
+}
+
+#' Candidate edges to join the clusters of a fragmented neuron
+#'
+#' @details For each pair of clusters, the candidates are every combination of
+#'   (1) the points in the larger cluster at the end of the \code{k} shortest
+#'   links between the pair and (2) all of the points in the smaller cluster.
+#'
+#'   The order of the candidates matters because it determines which of several
+#'   edges of equal length is chosen by \code{igraph::mst}. They are ordered by
+#'   larger cluster, then smaller cluster (both by decreasing size), then point
+#'   in the smaller cluster and finally by link length.
+#'
+#'   Each cluster is compared with all smaller clusters using one nearest
+#'   neighbour search per distinct number of neighbours (so at most \code{k}).
+#' @param xyz Matrix of 3D coordinates
+#' @param membership,csize Cluster for each point and the size of each cluster
+#'   (as returned by \code{igraph::components})
+#' @param k Maximum number of nearest neighbours
+#' @return A 2 row matrix of point indices with one column per candidate edge
+#' @noRd
+candidate_edges_mst <- function(xyz, membership, csize, k = 10L) {
+  ccsort <- order(csize, decreasing = TRUE)
+  ncl <- length(ccsort)
+  size <- csize[ccsort]
+  # number of neighbours to find when each cluster is the smaller of the pair
+  # nb floor since k may not be a whole number (but could be Inf)
+  nnk <- pmin(floor(k), size)
+  
+  # sort points by cluster so that each cluster is a contiguous block of rows
+  clrank <- match(membership, ccsort)
+  pts <- order(clrank)
+  clrank <- clrank[pts]
+  xyz <- xyz[pts, , drop = FALSE]
+  last <- cumsum(size)
+  first <- last - size + 1L
+  
+  starts <- stops <- list()
+  for (i in seq_len(ncl - 1L)) {
+    base <- first[i]:last[i]
+    base_xyz <- xyz[base, , drop = FALSE]
+    # clusters are in decreasing size order so those sharing nnk are contiguous
+    smaller <- (i + 1L):ncl
+    for (targets in split(smaller, -nnk[smaller])) {
+      kk <- nnk[targets[1]]
+      rows <- first[targets[1]]:last[targets[length(targets)]]
+      nn <- nabor::knn(base_xyz, xyz[rows, , drop = FALSE], k = kk)
+      # kk shortest links for each target cluster; nb order() is stable
+      o <- order(rep(clrank[rows], kk), as.vector(nn$nn.dists))
+      nlinks <- size[targets] * kk
+      offset <- cumsum(nlinks) - nlinks
+      shortest <- o[rep(offset, each = kk) + seq_len(kk)]
+      base_pts <- matrix(pts[base[nn$nn.idx[shortest]]], nrow = kk)
+      starts[[length(starts) + 1L]] <- 
+        as.vector(base_pts[, clrank[rows] - targets[1] + 1L])
+      stops[[length(stops) + 1L]] <- rep(pts[rows], each = kk)
+    }
+  }
+  rbind(unlist(starts), unlist(stops))
 }
 
 
