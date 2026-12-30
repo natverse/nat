@@ -12,13 +12,18 @@ Greg Jefferis.
 
 * local OS X install, R 4.6.1 with igraph 2.3.3
 * local OS X install, R 4.6.1 with igraph development version (2.99.99.9064)
+* win-builder (r-devel)
 
 ## R CMD check results
 
-0 errors | 0 warnings | 1 note
+Local: 0 errors | 0 warnings | 1 note
 
 * the note says that HTML validation was skipped because my local version of HTML
   Tidy is too old
+
+win-builder: 0 errors | 0 warnings | 0 notes
+
+https://win-builder.r-project.org/9DUPa1Vid69G/
 
 ## Reverse dependencies
 
