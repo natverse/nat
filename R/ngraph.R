@@ -217,7 +217,8 @@ as.directed.usingroot<-function(g, root, mode=c('out','in')){
   edges_to_flip <- edges_to_check[if(mode=='out') parent_further else parent_closer]
   
   dg=igraph::delete_edges(dg,edges_to_flip)
-  dg=igraph::add_edges(dg,t(el[edges_to_flip,2:1]))
+  # nb pass edges as a vector since igraph >= 3 wants matrices with 1 edge per row
+  dg=igraph::add_edges(dg,as.vector(t(el[edges_to_flip,2:1])))
   dg
 }
 
