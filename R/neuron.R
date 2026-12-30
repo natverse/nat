@@ -1153,8 +1153,9 @@ stitch_neurons_mst <- function(x, threshold = Inf, k=10L,
                      round(w, digits = 2), " is above threshold"))
     }
   }
+  # nb pass edges as a vector since igraph >= 3 wants matrices with 1 edge per row
   stitchedng <- igraph::add_edges(ng,
-                                  t(joins$ends[toadd, , drop = FALSE]),
+                                  as.vector(t(joins$ends[toadd, , drop = FALSE])),
                                   "weight" = weight_attr[toadd])
   
   #Step 6: Now keep only vertices that are connected to the master root and cross verify the same..
@@ -1208,7 +1209,7 @@ joining_edges_igraph <- function(ng, xyz, cc, k = 10L) {
   # Find candidate edges between every pair of clusters and add to the graph
   edge_list <- candidate_edges_mst(xyz, cc$membership, cc$csize, k = k)
   weights <- edge_lengths(xyz, edge_list[1, ], edge_list[2, ])
-  mod_graph <- igraph::add_edges(unweighted, edge_list)
+  mod_graph <- igraph::add_edges(unweighted, as.vector(edge_list))
   
   # Existing edges have zero weight so that they are always kept
   mst <- igraph::mst(mod_graph, weights = c(rep(0, igraph::ecount(ng)), weights))
@@ -1282,8 +1283,8 @@ joining_edges_boruvka <- function(xyz, membership, k = 10L) {
     
     # drop any redundant links e.g. when two clusters choose each other
     use <- setdiff(seq_len(ncl), skip)
-    joined <- igraph::make_graph(rbind(cl[from[use]], cl[to[use]]), n = ncl,
-                                 directed = FALSE)
+    joined <- igraph::make_graph(as.vector(rbind(cl[from[use]], cl[to[use]])),
+                                 n = ncl, directed = FALSE)
     igraph::E(joined)$id <- use
     forest <- igraph::mst(joined, weights = d[use])
     keep <- igraph::E(forest)$id
