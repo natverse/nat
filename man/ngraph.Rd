@@ -124,7 +124,7 @@ all.equal(V(g)$X, n$d$X)
 # Use 3D segment lengths as edge length of graph
 gw=as.ngraph(n, weights=TRUE)
 # find longest path across graph
-d=get.diameter(gw)
+d=get_diameter(gw)
 # make a new neuron using the longest path
 gw_spine=as.neuron(induced_subgraph(gw, d))
 # make a new neuron containing all nodes except those in longest path

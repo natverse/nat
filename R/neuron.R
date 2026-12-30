@@ -1455,7 +1455,7 @@ stitch_neuron<-function(a, b){
   b_pointno=b$d$PointNo[ce$b_idx]
   # older versions of nat use label for nodes, newer use name
   node_label=intersect(c("name","label"),
-                       igraph::list.vertex.attributes(ag))[1]
+                       igraph::vertex_attr_names(ag))[1]
   if(all(is.na(node_label))) stop("Graph nodes are not labelled!")
   abg=abg+igraph::edge(which(igraph::vertex_attr(abg, node_label)==a_pointno),
                        which(igraph::vertex_attr(abg, node_label)==b_pointno))
