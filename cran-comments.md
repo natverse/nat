@@ -10,8 +10,8 @@ Greg Jefferis.
 
 ## Test environments
 
-* local OS X install, R 4.6.1 with igraph 2.3.3
-* local OS X install, R 4.6.1 with igraph development version (2.99.99.9064)
+* local OS X install, R 4.6.2 with igraph 2.3.3
+* local OS X install, R 4.6.2 with igraph development version (2.99.99.9064)
 * win-builder (r-devel)
 
 ## R CMD check results
