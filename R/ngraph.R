@@ -1,4 +1,14 @@
 # local functions to handle deprecated functions in igraph >= 2.1.0
+igraph_version_at_least <- local({
+  igraph_version <- NULL
+
+  function(version) {
+    if(is.null(igraph_version))
+      igraph_version <<- packageVersion('igraph')
+    igraph_version >= version
+  }
+})
+
 make_graph_nat <- function(...) {
   pvi <- packageVersion('igraph')
   if(pvi>='2.1.0') igraph::make_graph(...) else igraph::graph(...)
@@ -13,6 +23,26 @@ as_undirected_nat <- function(...) {
   pvi <- packageVersion('igraph')
   if(pvi>='2.1.0') igraph::as_undirected(...) else igraph::as.undirected(...)
 } 
+
+dfs_nat <- function(graph, root, ..., parent=FALSE) {
+  if(igraph_version_at_least('2.2.0')) {
+    igraph::dfs(graph, root, ..., parent=parent)
+  } else {
+    res <- igraph::dfs(graph, root, ..., father=parent)
+    names(res)[names(res) == 'father'] <- 'parent'
+    res
+  }
+}
+
+bfs_nat <- function(graph, root, ..., parent=FALSE) {
+  if(igraph_version_at_least('2.2.0')) {
+    igraph::bfs(graph, root, ..., parent=parent)
+  } else {
+    res <- igraph::bfs(graph, root, ..., father=parent)
+    names(res)[names(res) == 'father'] <- 'parent'
+    res
+  }
+}
 
 #' ngraph: a graph to encode a neuron's connectivity
 #' 
@@ -169,7 +199,7 @@ as.directed.usingroot<-function(g, root, mode=c('out','in')){
   if(!igraph::is_directed(g))
     dg=as_directed_nat(g, mode='arbitrary')
   else dg=g
-  dfs=igraph::dfs(dg, root, unreachable=FALSE, dist=TRUE, mode='all')
+  dfs=dfs_nat(dg, root, unreachable=FALSE, dist=TRUE, mode='all')
   el=igraph::as_edgelist(dg)
   
   connected_vertices=which(is.finite(dfs$order))
@@ -187,7 +217,8 @@ as.directed.usingroot<-function(g, root, mode=c('out','in')){
   edges_to_flip <- edges_to_check[if(mode=='out') parent_further else parent_closer]
   
   dg=igraph::delete_edges(dg,edges_to_flip)
-  dg=igraph::add_edges(dg,t(el[edges_to_flip,2:1]))
+  # nb pass edges as a vector since igraph >= 3 wants matrices with 1 edge per row
+  dg=igraph::add_edges(dg,as.vector(t(el[edges_to_flip,2:1])))
   dg
 }
 
@@ -380,7 +411,7 @@ strahler_order<-function(x){
   if(length(roots)>1)
     stop("strahler_order not yet defined for multiple subtrees")
   
-  b=bfs(s, root=roots, mode = 'out', unreachable=F, father=T)
+  b=bfs_nat(s, root=roots, mode = 'out', unreachable=FALSE, parent=TRUE)
   
   # find neighbours for each node
   n=neighborhood(s, 1, mode='out')
