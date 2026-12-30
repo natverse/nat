@@ -47,6 +47,10 @@ jobs:
           # P3M's macOS arm64 Rvcg build currently fails to load with a missing
           # libomp symbol (___kmpc_dispatch_init_4u), and CRAN's build is clean.
           use-public-rspm: ${{ startsWith(matrix.config.os, 'ubuntu') }}
+          # The default mirror (cran.rstudio.com) can serve GitHub's macOS runners a
+          # broken redirect for the binary package index, so that every dependency
+          # is built from source
+          cran: https://cloud.r-project.org
           # for nat.fastcore (Enhances), which is not on CRAN
           extra-repositories: https://schlegelp.r-universe.dev
 
