@@ -1,3 +1,9 @@
+# nat 1.12.1
+
+* Prepare for igraph 3.0.0 (#534) by replacing the last uses of old function
+  names (e.g. `get.diameter()`) and of edge matrices in a format that is now
+  deprecated. Older versions of igraph still work.
+
 # nat 1.12.0
 
 * `stitch_neurons_mst()` is much faster for neurons with many fragments (e.g.
