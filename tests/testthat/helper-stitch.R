@@ -121,7 +121,7 @@ stitch_neurons_mst_classic <- function(x, threshold = Inf, k=10L) {
   weights=sqrt(rowSums(vecs*vecs))
   
   #Step 6: Add those edges and create a new graph..
-  mod_graph <- igraph::add_edges(ng,edge_list,"weight"= weights)
+  mod_graph <- igraph::add_edges(ng,as.vector(edge_list),"weight"= weights)
   
   #Step 7: Find the minimum spanning tree of the new graph..
   mst <- igraph::mst(mod_graph)
