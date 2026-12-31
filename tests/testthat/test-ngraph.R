@@ -120,6 +120,15 @@ test_that("we can find the inverse of the spine", {
                match(antispine$d$PointNo, n$d$PointNo))
 })
 
+test_that("we can find inverse spine ids when the spine has reversed edges", {
+  # the spine of many of these neurons runs against the direction of some edges
+  for(n in Cell07PNs) {
+    antispine <- spine(n, invert = TRUE)
+    expect_equal(sort(spine(n, invert = TRUE, rval = 'ids')),
+                 sort(match(antispine$d$PointNo, n$d$PointNo)))
+  }
+})
+
 test_that("prune_edges (and therefore spine) can cope with paths with reversed edges", {
   # see https://github.com/natverse/nat/issues/320
   baseline=prune_edges(Cell07PNs[[1]], cbind(1:3, 2:4), invert=TRUE)

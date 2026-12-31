@@ -3,6 +3,8 @@ nat 1.8.27
 
 * fix compatibility with igraph 3.0.0, in which the father argument of dfs() and
   bfs() is defunct (#534). Older versions of igraph (>= 1.3.0) still work.
+* fix error in spine(invert=TRUE, rval="ids") for neurons whose spine runs
+  against the direction of some edges
 
 nat 1.8.26
 ==========
