@@ -3,6 +3,8 @@
 * Prepare for igraph 3.0.0 (#534) by replacing the last uses of old function
   names (e.g. `get.diameter()`) and of edge matrices in a format that is now
   deprecated. Older versions of igraph still work.
+* Fix an error in `spine(invert=TRUE, rval="ids")` for neurons whose spine runs
+  against the direction of some edges.
 * `data.frame(nl) <- df` now matches neurons correctly when the first column of
   `df` has `numeric` ids with different numbers of digits. This used to fail with
   "Some neurons are not recorded in data.frame". Rows without an id are ignored.
