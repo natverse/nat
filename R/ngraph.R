@@ -623,10 +623,11 @@ prune_edges_ng <- function(g, edges, invert=FALSE) {
       stop("I can't understand the edges you have given me!")
     if(is.matrix(edges)){
       if(ncol(edges)!=2) stop("Edge matrix must have 2 columns!")
+      edges=as.vector(t(edges))
     } else {
-      edges=cbind(edges[-length(edges)], edges[-1])
+      edges=as.vector(rbind(edges[-length(edges)], edges[-1]))
     }
-    edges=igraph::E(g, P = as.vector(t(edges)), directed = FALSE)
+    edges=igraph::E(g, P = edges, directed = FALSE)
   }
   
   if(invert) edges=setdiff(igraph::E(g), edges)
