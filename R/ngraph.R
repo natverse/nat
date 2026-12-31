@@ -116,7 +116,7 @@ bfs_nat <- function(graph, root, ..., parent=FALSE) {
 #' # Use 3D segment lengths as edge length of graph
 #' gw=as.ngraph(n, weights=TRUE)
 #' # find longest path across graph
-#' d=get.diameter(gw)
+#' d=get_diameter(gw)
 #' # make a new neuron using the longest path
 #' gw_spine=as.neuron(induced_subgraph(gw, d))
 #' # make a new neuron containing all nodes except those in longest path
@@ -239,7 +239,8 @@ as.directed.usingroot<-function(g, root, mode=c('out','in')){
   edges_to_flip <- edges_to_check[if(mode=='out') parent_further else parent_closer]
   
   dg=igraph::delete_edges(dg,edges_to_flip)
-  dg=igraph::add_edges(dg,t(el[edges_to_flip,2:1]))
+  # nb pass edges as a vector since igraph >= 3 wants matrices with 1 edge per row
+  dg=igraph::add_edges(dg,as.vector(t(el[edges_to_flip,2:1])))
   dg
 }
 
@@ -292,8 +293,8 @@ as.directed.usingroot<-function(g, root, mode=c('out','in')){
 #' plot3d(antispine, lwd=4, col='red')
 #' }
 #'
-#' @importFrom igraph distances shortest_paths diameter get.diameter
-#'   delete.vertices
+#' @importFrom igraph distances shortest_paths diameter get_diameter
+#'   delete_vertices
 #' @family neuron
 spine <- function(n, UseStartPoint=FALSE, SpatialWeights=TRUE, invert=FALSE,
                   rval=c("neuron", "length", "ids")) {
@@ -622,10 +623,11 @@ prune_edges_ng <- function(g, edges, invert=FALSE) {
       stop("I can't understand the edges you have given me!")
     if(is.matrix(edges)){
       if(ncol(edges)!=2) stop("Edge matrix must have 2 columns!")
+      edges=as.vector(t(edges))
     } else {
-      edges=cbind(edges[-length(edges)], edges[-1])
+      edges=as.vector(rbind(edges[-length(edges)], edges[-1]))
     }
-    edges=igraph::E(g, P = as.vector(t(edges)), directed = FALSE)
+    edges=igraph::E(g, P = edges, directed = FALSE)
   }
   
   if(invert) edges=setdiff(igraph::E(g), edges)
