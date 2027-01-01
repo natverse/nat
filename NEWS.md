@@ -1,4 +1,4 @@
-# nat 1.12.1
+# nat (development version)
 
 * Prepare for igraph 3.0.0 (#534) by replacing the last uses of old function
   names (e.g. `get.diameter()`) and of edge matrices in a format that is now
