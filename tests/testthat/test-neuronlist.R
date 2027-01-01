@@ -371,4 +371,7 @@ test_that("data.frame<- matches neurons by an id column", {
   expect_equal(set_df(factor(c("b", "a")), nn=c("a", "b"))$v, 2:1)
   expect_equal(set_df(as.Date(c("2020-01-01", "2020-01-02")),
                       nn=c("2020-01-01", "2020-01-02"))$v, 1:2)
+  # rows without an id are ignored
+  expect_equal(set_df(c(NA, 7, 8, NA), nn=c("7", "8"))$v, 2:3)
+  expect_equal(set_df(c("a", NA, "b"), nn=c("a", "b"))$v, c(1, 3))
 })

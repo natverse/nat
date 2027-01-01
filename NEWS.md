@@ -5,7 +5,7 @@
   deprecated. Older versions of igraph still work.
 * `data.frame(nl) <- df` now matches neurons correctly when the first column of
   `df` has `numeric` ids with different numbers of digits. This used to fail with
-  "Some neurons are not recorded in data.frame".
+  "Some neurons are not recorded in data.frame". Rows without an id are ignored.
 * Use `id2char()` from nat.utils rather than a private copy.
 
 # nat 1.12.0

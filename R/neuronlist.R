@@ -309,7 +309,9 @@ as.data.frame.neuronlist<-function(x, row.names = names(x), optional = FALSE, ..
     if (length(matching_rows)<length(matching_rows_fc)){
       warning("Matching neurons by first column.")
       matching_rows=matching_rows_fc
-      rownames(value) <- candids
+      # rows without an id cannot match a neuron or be given a row name
+      value <- value[!is.na(candids), , drop=FALSE]
+      rownames(value) <- candids[!is.na(candids)]
     }
   }
   if(length(matching_rows)){
