@@ -33,7 +33,7 @@ Imports:
     methods,
     filehash (>= 2.3),
     digest,
-    nat.utils (>= 0.4.2),
+    nat.utils (>= 0.6.1.9000),
     plyr,
     yaml,
     progress,
@@ -60,6 +60,8 @@ Suggests:
 Enhances:
     nat.fastcore (>= 0.5.0),
     natcpp
+Remotes:
+    natverse/nat.utils
 Additional_repositories: https://schlegelp.r-universe.dev
 License: GPL-3
 LazyData: yes
