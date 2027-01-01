@@ -425,6 +425,7 @@ importFrom(methods,is)
 importFrom(nabor,knn)
 importFrom(nat.utils,
   RunCmdForNewerInput,
+  id2char,
   is.gzip,
   makelock,
   removelock

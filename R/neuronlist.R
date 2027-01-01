@@ -289,6 +289,7 @@ as.data.frame.neuronlist<-function(x, row.names = names(x), optional = FALSE, ..
 #' @return for \code{data.frame<-.neuronlist}, a neuronlist with the attached
 #'   data.frame.
 #' @rdname get-set-neuronlist-data.frame
+#' @importFrom nat.utils id2char
 #' @export
 `data.frame<-.neuronlist`<-function(x, value) {
   if(is.null(value)){
@@ -302,7 +303,8 @@ as.data.frame.neuronlist<-function(x, row.names = names(x), optional = FALSE, ..
   matching_rows=intersect(nn, rownames(value))
   if (length(matching_rows)!=length(nn) && any(nn %in% value[,1])) {
     # need to turn them into string
-    candids <- id2char(value[,1])
+    candids <- value[,1]
+    candids <- if(is.numeric(candids)) id2char(candids) else as.character(candids)
     matching_rows_fc=intersect(nn, candids)
     if (length(matching_rows)<length(matching_rows_fc)){
       warning("Matching neurons by first column.")
@@ -1196,20 +1198,4 @@ subset.neuronlist<-function(x, subset, filterfun,
 prune_twigs.neuronlist <- function(x, twig_length, OmitFailures=NA, ...) {
   if(missing(twig_length)) stop("Missing twig_length argument")
   nlapply(x, prune_twigs, twig_length=twig_length, OmitFailures=OmitFailures, ...)
-}
-
-# helper function to convert numeric ids to character
-id2char <- function(x) {
-  if(is.character(x)) return(x)
-  if(is.integer(x) || inherits(x, "integer64")) return(as.character(x))
-  # if(is.integer(x)) return(as.character(x))
-  if(is.numeric(x)) {
-    # this is the tricky one
-    # unfortunately it is slower than bit64::as.integer64
-    return(format(x, scientific=F))
-  }
-  warning("unrecognised id class:", paste(class(x), collapse = ','))
-  # we don't want to turn logical values into character 
-  if(is.logical(x)) return(x)
-  as.character(x)
 }

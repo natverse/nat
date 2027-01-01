@@ -352,8 +352,23 @@ test_that("prune twigs of a neuronlist", {
 })
 
 
-test_that("id2char works", {
-  expect_equal(id2char(1e5), id2char("100000"))
-  expect_equal(id2char(100000L), "100000")
-  expect_equal(id2char(c(100000L, NA)), c("100000", NA))
+test_that("data.frame<- matches neurons by an id column", {
+  nl <- Cell07PNs[1:2]
+  data.frame(nl) <- NULL
+  set_df <- function(ids, nn) {
+    names(nl) <- nn
+    expect_warning(data.frame(nl) <- data.frame(id=ids, v=seq_along(ids)),
+                   "first column")
+    as.data.frame(nl)
+  }
+  # numeric ids with different numbers of digits, one of them round
+  df <- set_df(c(1e5, 99999), nn=c("99999", "100000"))
+  expect_equal(rownames(df), c("99999", "100000"))
+  expect_equal(df$v, 2:1)
+
+  bigids <- c("720575940621039145", "5")
+  expect_equal(set_df(nat.utils::id2int64(bigids), nn=bigids)$v, 1:2)
+  expect_equal(set_df(factor(c("b", "a")), nn=c("a", "b"))$v, 2:1)
+  expect_equal(set_df(as.Date(c("2020-01-01", "2020-01-02")),
+                      nn=c("2020-01-01", "2020-01-02"))$v, 1:2)
 })
