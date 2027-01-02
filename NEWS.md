@@ -1,5 +1,9 @@
 # nat (development version)
 
+* `tpsreg()` gains a `precompute` argument to solve the thin plate spline in both
+  directions and store the solutions in the registration. This avoids repeating a
+  slow solve in every session for registrations with many landmarks that are
+  saved to disk or bundled with a package.
 * Prepare for igraph 3.0.0 (#534) by replacing the last uses of old function
   names (e.g. `get.diameter()`) and of edge matrices in a format that is now
   deprecated. Older versions of igraph still work.
