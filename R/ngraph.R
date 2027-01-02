@@ -293,7 +293,8 @@ spine <- function(n, UseStartPoint=FALSE, SpatialWeights=TRUE, invert=FALSE,
   if(rval=='ids') {
     if(invert) {
       # find complement of the spine path
-      ie=setdiff(igraph::E(ng), igraph::E(ng, path=longestpath))
+      # nb the path may run against the direction of some edges
+      ie=setdiff(igraph::E(ng), igraph::E(ng, path=longestpath, directed=FALSE))
       # find edge matrix of that path
       edgemat=igraph::get.edges(ng, ie)
       # nb transpose and then vectorise to interleave row-wise
