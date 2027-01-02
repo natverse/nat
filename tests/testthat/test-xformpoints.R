@@ -64,6 +64,7 @@ test_that("xformpoints.cmtkreg works ok", {
                xformpoints(creg2,points=xyz,direction='forward'),
                tolerance=1e-6)
 })
+}
   
 test_that("xformpoints.character can work with reglist objects on disk",{
   dir.create(td <- tempfile(pattern = 'regdir1'))
@@ -132,5 +133,3 @@ test_that("precomputed thin plate spline registration", {
   # one solution per direction
   expect_length(ls(.tpsreg_cache), 2L)
 })
-
-}
